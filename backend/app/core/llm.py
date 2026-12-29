@@ -367,7 +367,7 @@ def _strip_json_fence(content: str) -> str:
 def get_llm_client(settings: Settings) -> LLMClient:
     """Select the deterministic mock client or a real provider from settings."""
 
-    if settings.mock_llm:
+    if settings.uses_mock_llm:
         return MockLLMClient()
 
     api_key = (

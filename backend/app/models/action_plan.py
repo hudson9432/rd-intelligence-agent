@@ -12,6 +12,7 @@ from app.models.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.research_mission import ResearchMission
+    from app.models.task_completion import TaskCompletion
 
 
 class ActionPlan(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -35,3 +36,6 @@ class ActionPlan(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     estimated_effort: Mapped[str] = mapped_column(String(100), nullable=False)
 
     mission: Mapped[ResearchMission] = relationship(back_populates="action_plan")
+    completions: Mapped[list[TaskCompletion]] = relationship(
+        back_populates="plan", cascade="all, delete-orphan", passive_deletes=True
+    )

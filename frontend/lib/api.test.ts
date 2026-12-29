@@ -9,7 +9,7 @@ test("preserves structured backend errors without retrying a POST", async () => 
   } }, { status: 409 }));
   vi.stubGlobal("fetch", fetchMock);
   await expect(apiRequest("/missions/id/run/async", { method: "POST" })).rejects.toMatchObject({
-    status: 409, message: "Already running",
+    status: 409, message: "這個研究任務正在執行中。",
   });
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
@@ -20,7 +20,7 @@ test("times out a hung request", async () => {
     init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
   })));
   const result = apiRequest("/missions");
-  const assertion = expect(result).rejects.toThrow("timed out");
+  const assertion = expect(result).rejects.toThrow("請求逾時");
   await vi.advanceTimersByTimeAsync(10_000);
   await assertion;
 });

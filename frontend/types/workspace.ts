@@ -56,3 +56,19 @@ export interface MissionWorkspaceData {
   opportunities: Opportunity[]; events: AgentEvent[]; run_started_at: string | null;
   summary: RunSummary | null; action_plan: ActionPlan | null; error: string | null;
 }
+export interface TaskReference { id: string; title: string }
+export interface BoardTask {
+  id: string; title: string; description: string; priority: string; estimated_hours: number;
+  dependencies: TaskReference[]; state: "done" | "ready" | "locked"; blocked_by: TaskReference[];
+  completed_at: string | null; addresses: string; addresses_kind: "claim" | "question" | null;
+  addresses_text: string | null; evidence_ids: string[]; evidence_scope: "claim" | "direction" | null;
+}
+export interface TaskBoardData {
+  mission_id: string; plan_id: string; plan_title: string; progress_percent: number;
+  total_count: number; done_count: number; ready_count: number; locked_count: number;
+  total_hours: number; remaining_hours: number; tasks: BoardTask[];
+}
+export interface DemoStatus {
+  demo_mode: boolean; mock_llm: boolean; frozen_sources: boolean;
+  sample: { title: string; goal: string };
+}

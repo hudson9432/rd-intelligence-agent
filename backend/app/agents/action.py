@@ -15,6 +15,7 @@ behaves like a business rule.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from typing import Literal
 from uuid import UUID
 
@@ -69,16 +70,24 @@ class _TaskPlan(BaseModel):
     success_metrics: list[str] = Field(min_length=1, max_length=METRIC_BATCH_CEILING)
 
 
+OfflinePlanner = Callable[[PocCandidate, dict[str, str]], _TaskPlan]
+
+
 class ActionAgent:
     """Plans the experiment that would settle a candidate's open questions."""
 
     def __init__(
-        self, llm_client: LLMClient, *, max_tasks: int = DEFAULT_MAX_TASKS
+        self,
+        llm_client: LLMClient,
+        *,
+        max_tasks: int = DEFAULT_MAX_TASKS,
+        offline_planner: OfflinePlanner | None = None,
     ) -> None:
         if not 1 <= max_tasks <= MAX_GENERATED_TASKS:
             raise ValueError(f"max_tasks must be between 1 and {MAX_GENERATED_TASKS}")
         self._llm_client = llm_client
         self._max_tasks = max_tasks
+        self._offline_planner = offline_planner or _mock_task_plan
 
     def plan(
         self,
@@ -103,7 +112,7 @@ class ActionAgent:
                     open_items=open_items,
                 ),
                 _TaskPlan,
-                mock_factory=lambda: _mock_task_plan(candidate, open_items),
+                mock_factory=lambda: self._offline_planner(candidate, open_items),
             )
         except LLMStructuredOutputError as error:
             raise ActionPlanningError(
@@ -265,3 +274,93 @@ def _mock_task_plan(candidate: PocCandidate, open_items: dict[str, str]) -> _Tas
             f"{', '.join(list(open_items)[:MAX_SUCCESS_METRICS])}"
         ],
     )
+
+
+#: Demo plans only split work this far while every open item still fits under
+#: the task ceiling at three steps each.
+_DEMO_MAX_OPEN_ITEMS = 2
+_DEMO_PLACEHOLDER_HOURS = 4
+
+
+def demo_task_plan(candidate: PocCandidate, open_items: dict[str, str]) -> _TaskPlan:
+    """Offline Demo Mode plan: a fixed template, not model output.
+
+    `_mock_task_plan` yields one task per open item, which is too little to
+    show dependencies being enforced. This splits each item into defining the
+    criterion, running the experiment, and judging the result. The wording is
+    fixed and names the item it works on; the item's own text stays in
+    `addresses`. The hours are the same placeholder for every task.
+
+    A reviewer question refines the first claim, so its criterion waits for the
+    claim's criterion and its judgement waits for the claim's judgement. That
+    leaves branches which can genuinely be worked on side by side.
+    """
+
+    if len(open_items) > _DEMO_MAX_OPEN_ITEMS:
+        return _mock_task_plan(candidate, open_items)
+
+    labels = _demo_labels(open_items)
+    items = list(open_items)
+    count = len(items)
+    tasks: list[_PlannedTask] = []
+
+    def add(item_index: int, title: str, detail: str, depends_on: list[int]) -> None:
+        item_id = items[item_index]
+        tasks.append(
+            _PlannedTask(
+                title=f"{title}：{labels[item_id]}",
+                description=detail,
+                priority="high" if item_id.startswith("question-") else "medium",
+                estimated_hours=_DEMO_PLACEHOLDER_HOURS,
+                addresses=item_id,
+                depends_on=depends_on,
+            )
+        )
+
+    # Positions are 1-based: criteria first, then experiments, then judgements.
+    for index in range(count):
+        add(
+            index,
+            "訂定判定標準並準備測試資料",
+            "先寫下什麼結果算成立、什麼結果算不成立，再準備對應的測試資料。",
+            [1] if index else [],
+        )
+    for index in range(count):
+        add(
+            index,
+            "執行最小可行實驗",
+            "依照已訂定的標準執行規模最小、但足以分辨成立與否的實驗。",
+            [index + 1],
+        )
+    for index in range(count):
+        add(
+            index,
+            "判讀結果並記錄結論",
+            "把實驗數據與判定標準對照，記錄結論以及仍無法回答的部分。",
+            [count + index + 1, *([2 * count + 1] if index else [])],
+        )
+
+    return _TaskPlan(
+        summary=(
+            "離線展示用的範本計畫，由固定規則產生，並非 AI 推論結果。"
+            f"目標是驗證研究方向「{candidate.title}」中尚未確定的主張與審查問題。"
+        ),
+        tasks=tasks,
+        success_metrics=[
+            f"{labels[item_id]}：已依事先訂定的標準得到成立或不成立的結論，並附上實驗紀錄。"
+            for item_id in open_items
+        ],
+    )
+
+
+def _demo_labels(open_items: dict[str, str]) -> dict[str, str]:
+    labels: dict[str, str] = {}
+    claims = questions = 0
+    for item_id in open_items:
+        if item_id.startswith("question-"):
+            questions += 1
+            labels[item_id] = f"審查問題 {questions}"
+        else:
+            claims += 1
+            labels[item_id] = f"主張 {claims}"
+    return labels
