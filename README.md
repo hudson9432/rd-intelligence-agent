@@ -1,5 +1,8 @@
 # R&D Intelligence Agent
 
+> **期末個人專題**：本專案延伸出「智慧研究決策與實驗任務規劃系統」，新增任務相依控制、進度追蹤、離線展示與量化實驗。
+> 個人新增範圍、一鍵啟動方式與實驗結果見 [docs/final-project](docs/final-project/README.md)。
+
 ## 問題與目標
 
 技術選型的研究工作耗時且難以稽核。工程師要決定「該不該採用某個技術」時，通常得自行搜尋論文與開源專案、判讀彼此矛盾的結論、估算可行性，最後把這些整理成一份能說服團隊的提案。這個過程往往花掉數天，而且**結論與證據之間的連結很快就散失**——三個月後沒有人記得當初為什麼那樣決定。
@@ -18,6 +21,7 @@ R&D Intelligence Agent 把這個流程做成一條可稽核的自動化管線。
 - **Critic 驅動的再搜尋迴圈**：Critic 找出證據缺口後產生針對性查詢，回頭再搜；迴圈次數有明確上限，用盡後強制以現有證據作結
 - **六維機會評分**：以 RICE 結構與 NASA TRL 錨點為基礎，對每個候選方向計算 novelty、goal alignment、technical maturity、PoC feasibility、evidence strength、implementation difficulty，落選方向一併保存以供稽核
 - **可執行的 PoC 計畫**：產出帶有工時估算、相依關係與可量測成功指標的任務清單
+- **可操作的任務進度**：勾選完成的任務，後續任務依相依關係自動解鎖；順序不對時後端會拒絕，進度存入 SQLite，並可匯出 Markdown 與 CSV
 - **完整事件流**：每個階段的進展都以事件形式持久化，前端即時輪詢呈現，失敗與降級（來源不可用、限流、證據被拒）都會顯性回報
 
 ## 系統架構
@@ -58,7 +62,7 @@ flowchart LR
 | 前端測試 | Vitest · Testing Library · jsdom | 元件與 API 層測試 |
 | 後端 | FastAPI 0.141 · Pydantic · Uvicorn | HTTP API 與型別化契約 |
 | 資料庫 | SQLAlchemy 2.0 · SQLite | 任務、證據、事件、決策與計畫的持久化 |
-| 後端測試 | pytest · ruff | 302 個測試、lint 與格式檢查（CI 強制） |
+| 後端測試 | pytest · ruff | 335 個測試、lint 與格式檢查（CI 強制） |
 | 外部資料 | arXiv API · GitHub REST Search API | 論文與開源專案檢索 |
 | Sponsor 技術 | GMI Cloud（推論服務） | 以 OpenAI 相容端點提供 MiniMax-M3 推論，供六個代理的結構化生成使用 |
 
@@ -67,7 +71,7 @@ flowchart LR
 
 需求：Python 3.11+（開發於 3.13.7）、Node.js 20.9+（開發於 22.14.0）、npm 10+。
 
-**離線模式不需要任何 API 金鑰**，可完整重現整條流程。
+**離線模式不需要任何 API 金鑰**，可完整重現整條流程。最快的方式是一鍵啟動離線展示：macOS 執行 `run_demo.command`，Windows 執行 `run_demo.bat`。以下是手動安裝步驟。
 
 ```bash
 # 1. 取得原始碼
@@ -81,7 +85,7 @@ pip install -r backend/requirements.txt
 cp backend/.env.example backend/.env # 預設 MOCK_LLM=true，離線可跑
 
 cd backend
-python -m pytest                     # 302 passed
+python -m pytest                     # 335 passed
 python -m uvicorn app.main:app --port 8000
 ```
 
@@ -90,11 +94,11 @@ python -m uvicorn app.main:app --port 8000
 cd frontend
 cp .env.example .env.local
 npm install
-npm test                             # 29 passed
+npm test                             # 38 passed
 npm run dev                          # http://localhost:3000
 ```
 
-開啟 <http://localhost:3000>，建立任務後按 **Start research** 即可執行。
+開啟 <http://localhost:3000>，建立任務後按 **開始研究** 即可執行。
 
 ### 使用真實模型
 
@@ -137,7 +141,7 @@ curl http://127.0.0.1:8000/missions/<mission-id>/workspace
 
 ### 已知限制
 
-- **離線 Demo Mode 尚未完成**（Phase 14）。目前 `MOCK_EXTERNAL_APIS=true` 只對特定主題的凍結回應有意義，換題目會取得不相干的來源。
+- **離線展示只涵蓋 RAG 主題**。`DEMO_MODE=true` 使用凍結回應與確定性規則，換成其他題目會得到「沒有可行方向」，且分析文字與工時不是模型推論。
 - **證據抽取會有約 5% 的拒收率**。模型偶爾改寫或省略引文，溯源檢查會整張拒收。這是刻意的取捨——寧可少一張證據，不留來路不明的引文——但確實減少可用證據。
 - **外部服務限流**。arXiv 與 GitHub 都會限流；系統以退避與降級處理，不會中斷，但該輪的來源會減少。
 - **只實測過兩家模型供應商**。抽象介面是 provider-independent 的，但跨供應商的實測僅涵蓋 Gemini 與 MiniMax-M3。
@@ -146,7 +150,7 @@ curl http://127.0.0.1:8000/missions/<mission-id>/workspace
 
 ### 後續方向
 
-- 完成離線 Demo Mode，讓評選與展示不依賴外部服務可用性
+- 為離線展示增加 RAG 以外的主題
 - 擴充來源（Papers with Code、Semantic Scholar、產業技術報告）
 - 決策紀錄的版本比較：同一目標在不同時間點的結論差異
 - Phase 12：使用者核可後將 PoC 任務寫入行事曆／專案管理工具

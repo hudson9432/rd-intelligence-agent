@@ -54,7 +54,15 @@ Phases 1–2 (repository foundation and persistence) are complete:
 - Next.js App Router dashboard that lists and creates missions against the
   mission API from a client component, with loading, timeout, and error
   states, covered by Vitest tests in CI. Evidence, decision, and action views
-  are not built.
+  are built, and the UI text is Traditional Chinese (`frontend/lib/labels.ts`
+  maps backend values).
+- Task tracking: `app/services/task_graph.py` holds the pure dependency rules,
+  `TaskCompletion` rows store only finished tasks, and ready/locked states are
+  always derived. `GET/PATCH /missions/{id}/tasks` and `/missions/{id}/export/*`
+  expose them.
+- Offline Demo Mode: `DEMO_MODE=true` overrides real provider settings, enables
+  `POST /demo/missions`, and must stay labelled as offline in the UI.
+  `scripts/run_demo.py` launches it; `experiments/` reproduces the measurements.
 - Tests, pinned direct dependencies, and offline-compatible frontend build.
 
 Phase 3 research-source tools are implemented:
@@ -189,7 +197,6 @@ A change is complete only when:
 ## Recommended task order
 
 Follow the numbered roadmap. All five workflow stages are now wired; prioritize
-durable execution, visible frontend progress, and the offline demo without
-weakening provenance. Calendar integration remains
+durable execution without weakening provenance. Calendar integration remains
 optional and should be done only after the core research-to-action loop is
 reliable.

@@ -17,7 +17,7 @@ Status values: `complete`, `in progress`, `next`, `planned`, `optional`.
 | 11 | complete | Action Agent and PoC task plan |
 | 12 | optional | User-approved calendar proposal/execution integration |
 | 13 | complete | Mission, evidence, decision, and action frontend views |
-| 14 | planned | Deterministic offline Demo Mode |
+| 14 | complete | Deterministic offline Demo Mode |
 | 15 | planned | Comprehensive unit, agent, API, and workflow tests |
 | 16 | planned | Engineering audit and focused refactor |
 | 17 | planned | Hackathon submission README and demo links |
@@ -125,7 +125,18 @@ is enforced inside the analysis node, and LangGraph's `recursion_limit` is only
 a backstop against a routing bug. Nodes sequence work and emit events; no
 scoring, parsing, or business rule lives in one.
 
-Phase 14's fixture prerequisite is met. `demo/capture_fixtures.py` captures
+Phase 14 is complete. `DEMO_MODE=true` forces the mock model and the frozen
+sources on regardless of other settings, `POST /demo/missions` creates and runs
+the sample mission, and the UI labels every page as an offline example.
+`scripts/run_demo.py` installs, builds, and starts both services. The demo's
+task plan is a fixed template (`demo_task_plan`), stated as such in its summary.
+
+Action plans can now be carried out, not only read. `app/services/task_graph.py`
+owns the dependency rules; only completed tasks are stored, and ready or locked
+is derived. `GET/PATCH /missions/{id}/tasks` exposes the board and refuses work
+out of order with 409.
+
+Phase 14's fixture prerequisite was met first. `demo/capture_fixtures.py` captures
 real arXiv and GitHub responses, and the committed set now reaches
 `ready_for_poc` deterministically offline, guarded by
 `backend/tests/test_demo_fixtures.py`. Refresh fixtures with that script; do
