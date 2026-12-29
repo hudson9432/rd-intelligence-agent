@@ -53,6 +53,19 @@ class Settings(BaseSettings):
     mock_llm: bool = True
     mock_external_apis: bool = True
     demo_mode: bool = False
+    """Offline classroom demo. Overrides both mock switches to on.
+
+    No provider or source is contacted even when the environment also carries
+    real credentials, and the UI labels every page as an offline example.
+    """
+
+    @property
+    def uses_mock_llm(self) -> bool:
+        return self.mock_llm or self.demo_mode
+
+    @property
+    def uses_frozen_sources(self) -> bool:
+        return self.mock_external_apis or self.demo_mode
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

@@ -6,6 +6,7 @@ from app.repositories.coverage_report import CoverageReportRepository
 from app.repositories.evidence_card import EvidenceCardRepository
 from app.repositories.research_mission import ResearchMissionRepository
 from app.repositories.source_document import SourceDocumentRepository
+from app.repositories.task_completion import TaskCompletionRepository
 from app.repositories.technology_opportunity import TechnologyOpportunityRepository
 
 __all__ = [
@@ -15,5 +16,6 @@ __all__ = [
     "EvidenceCardRepository",
     "ResearchMissionRepository",
     "SourceDocumentRepository",
+    "TaskCompletionRepository",
     "TechnologyOpportunityRepository",
 ]

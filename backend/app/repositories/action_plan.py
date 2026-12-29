@@ -26,6 +26,10 @@ class ActionPlanRepository:
             plan = ActionPlan(mission_id=str(data.mission_id), **values)
             self.session.add(plan)
         else:
+            if plan.tasks_json != values["tasks_json"]:
+                # Progress belongs to the work it was recorded against. A plan
+                # with different tasks starts again; an identical one keeps it.
+                plan.completions.clear()
             for field, value in values.items():
                 setattr(plan, field, value)
         self.session.commit()

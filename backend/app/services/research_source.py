@@ -57,7 +57,7 @@ class ResearchSourceService:
         source_results: list[SourceResult] = []
         errors: list[SourceError] = []
 
-        if self._settings.mock_external_apis or self._settings.demo_mode:
+        if self._settings.uses_frozen_sources:
             for source_type in sources:
                 fixture_results = self._load_fixture(source_type, query=query)
                 source_results.extend(fixture_results[:max_results_per_source])

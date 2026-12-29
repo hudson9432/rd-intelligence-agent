@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.agents.action import ActionAgent, ActionPlanningError
+from app.agents.action import ActionAgent, ActionPlanningError, demo_task_plan
 from app.agents.orchestrator import WorkflowStageError
 from app.core.config import Settings, get_settings
 from app.core.llm import LLMClient, LLMProviderError, get_llm_client
@@ -31,8 +31,10 @@ class PocActionStage:
         settings: Settings | None = None,
         mission_goal: str = "",
     ) -> None:
+        resolved_settings = settings or get_settings()
         self._agent = ActionAgent(
-            llm_client or get_llm_client(settings or get_settings())
+            llm_client or get_llm_client(resolved_settings),
+            offline_planner=demo_task_plan if resolved_settings.demo_mode else None,
         )
         self._mission_goal = mission_goal
 
