@@ -1,4 +1,4 @@
-import type { MissionWorkspaceData } from "@/types/workspace";
+import type { BoardTask, MissionWorkspaceData, TaskBoardData } from "@/types/workspace";
 
 // Synthetic UI fixture; never presented as a real research source.
 export const workspace: MissionWorkspaceData = {
@@ -24,4 +24,26 @@ export const completedWorkspace: MissionWorkspaceData = {
     estimated_effort: "2 hours", success_metrics_json: ["Test success criterion"], created_at: "2026-09-05T00:00:00Z",
     tasks_json: [{ id: "task-1", title: "Test task", description: "Check the hypothesis", priority: "high",
       addresses: "claim-1", estimated_hours: 2, status: "pending", dependencies: [] }] },
+};
+
+const firstTask: BoardTask = {
+  id: "task-1", title: "準備測試資料", description: "Check the hypothesis", priority: "high", estimated_hours: 2,
+  dependencies: [], state: "ready", blocked_by: [], completed_at: null, addresses: "claim-1",
+  addresses_kind: "claim", addresses_text: "Test claim", evidence_ids: ["evidence-1"], evidence_scope: "claim",
+};
+const secondTask: BoardTask = {
+  ...firstTask, id: "task-2", title: "執行實驗", state: "locked",
+  dependencies: [{ id: "task-1", title: "準備測試資料" }], blocked_by: [{ id: "task-1", title: "準備測試資料" }],
+};
+
+export const taskBoard: TaskBoardData = {
+  mission_id: "mission-1", plan_id: "plan-1", plan_title: "Synthetic PoC", progress_percent: 0,
+  total_count: 2, done_count: 0, ready_count: 1, locked_count: 1, total_hours: 4, remaining_hours: 4,
+  tasks: [firstTask, secondTask],
+};
+
+export const halfDoneBoard: TaskBoardData = {
+  ...taskBoard, progress_percent: 50, done_count: 1, locked_count: 0, remaining_hours: 2,
+  tasks: [{ ...firstTask, state: "done", completed_at: "2026-12-28T00:00:00Z" },
+    { ...secondTask, state: "ready", blocked_by: [] }],
 };

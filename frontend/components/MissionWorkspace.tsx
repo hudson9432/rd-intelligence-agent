@@ -11,8 +11,11 @@ import {
 } from "react";
 import type { ResearchMission } from "@/types/mission";
 import Link from "next/link";
-import { apiRequest } from "@/lib/api";
-import { EmptyMissions } from "./EmptyMissions";
+import { useRouter } from "next/navigation";
+import { apiRequest, getDemoStatus } from "@/lib/api";
+import { label, missionStatusLabels } from "@/lib/labels";
+import type { WorkflowRunAccepted } from "@/types/mission";
+import type { DemoStatus } from "@/types/workspace";
 import styles from "../app/page.module.css";
 
 type MissionContextValue = {
@@ -74,7 +77,7 @@ export function MissionProvider({ children }: { children: ReactNode }) {
         setLoadError(null);
       } catch {
         if (!controller.signal.aborted && !hasCreatedMission.current) {
-          setLoadError("Backend is unavailable. Start the API and refresh this page.");
+          setLoadError("無法連線到後端，請確認後端已啟動。");
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -86,6 +89,13 @@ export function MissionProvider({ children }: { children: ReactNode }) {
     void loadMissions();
     return () => controller.abort();
   }, [refresh]);
+
+  // The list has no refresh button, so it keeps itself current while a run is live.
+  useEffect(() => {
+    if (loadError || !missions.some((mission) => mission.status === "running")) return;
+    const timer = setTimeout(() => setRefresh((value) => value + 1), 5000);
+    return () => clearTimeout(timer);
+  }, [missions, loadError]);
 
   async function createMission(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,7 +124,7 @@ export function MissionProvider({ children }: { children: ReactNode }) {
       setIsFormOpen(false);
     } catch {
       setSubmissionError(
-        "Mission could not be created. Check that the backend is running.",
+        "無法建立研究任務，請確認後端已啟動。",
       );
     } finally {
       setIsSubmitting(false);
@@ -145,127 +155,113 @@ export function MissionProvider({ children }: { children: ReactNode }) {
 }
 
 export function MissionControls() {
-  const { createMission, error, isFormOpen, isSubmitting, toggleForm } =
+  const { createMission, error, isFormOpen, isLoading, isSubmitting, refreshMissions, toggleForm, unavailable } =
     useMissions();
+  const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [demo, setDemo] = useState<DemoStatus | null>(null);
+  const [isStartingSample, setIsStartingSample] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    // Without a status the sample controls simply stay hidden.
+    getDemoStatus(controller.signal).then(setDemo, () => {});
+    return () => controller.abort();
+  }, []);
+
+  async function startSample() {
+    setIsStartingSample(true);
+    setSampleError(null);
+    try {
+      const run = await apiRequest<WorkflowRunAccepted>("/demo/missions", { method: "POST" });
+      router.push(`/missions/${run.mission_id}`);
+    } catch (cause) {
+      setSampleError(cause instanceof Error ? cause.message : "無法開始範例研究。");
+      setIsStartingSample(false);
+    }
+  }
+
+  function fillSample() {
+    const form = formRef.current;
+    if (!form || !demo) return;
+    (form.elements.namedItem("title") as HTMLInputElement).value = demo.sample.title;
+    (form.elements.namedItem("goal") as HTMLTextAreaElement).value = demo.sample.goal;
+  }
+
+  const message = sampleError ?? error;
   return (
     <>
-      <div className={styles.heroActions}>
-        <button className={styles.primaryButton} type="button" onClick={toggleForm}>
-          <span aria-hidden="true">＋</span>
-          {isFormOpen ? "Close Form" : "New Research Mission"}
-        </button>
-        <span className={styles.buttonNote}>
-          Mission API connected · create your first research mission.
-        </span>
-      </div>
-      {isFormOpen && (
-        <form className={styles.missionForm} onSubmit={createMission}>
-          <label>
-            Mission title
-            <input
-              name="title"
-              required
-              maxLength={200}
-              placeholder="e.g. Evaluate multimodal RAG"
-            />
-          </label>
-          <label>
-            Research goal
-            <textarea
-              name="goal"
-              required
-              placeholder="What should the team investigate?"
-            />
-          </label>
-          <button
-            className={styles.submitButton}
-            type="submit"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? "Creating..." : "Create Mission"}
+      <header className={styles.header}>
+        <h1>研究任務</h1>
+        <div className={styles.actions}>
+          <button className="btn" type="button" onClick={toggleForm} aria-expanded={isFormOpen}>
+            {isFormOpen ? "取消" : "建立研究任務"}
           </button>
+          {demo?.demo_mode && (
+            <button className="btn primary" type="button" onClick={startSample} disabled={isStartingSample}>
+              {isStartingSample ? "準備中…" : "開始範例研究"}
+            </button>
+          )}
+        </div>
+      </header>
+      {isFormOpen && (
+        <form className={styles.form} onSubmit={createMission} ref={formRef}>
+          <label>
+            任務名稱
+            <input name="title" required maxLength={200} placeholder="RAG 問答系統可靠性評估" />
+          </label>
+          <label>
+            研究目標
+            <textarea name="goal" required placeholder="想回答什麼問題？" />
+          </label>
+          <div className={styles.formFooter}>
+            <button className="btn primary" type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "建立中…" : "建立任務"}
+            </button>
+            {demo?.demo_mode && (
+              <span>離線資料僅限 RAG 主題　<button type="button" onClick={fillSample}>填入範例題目</button></span>
+            )}
+          </div>
         </form>
       )}
-      {error && <p className={styles.errorMessage}>{error}</p>}
+      {message && (
+        <div className="alert" role="alert">
+          {message}{" "}
+          {unavailable && <button type="button" className="btn" disabled={isLoading} onClick={refreshMissions}>重新整理</button>}
+        </div>
+      )}
     </>
   );
 }
 
-export function MissionOverview() {
-  const { missions, isLoading, unavailable } = useMissions();
-  const activeMissionCount = missions.filter(
-    (mission) => mission.status === "running",
-  ).length;
-  const activeMissionDetail =
-    activeMissionCount === 0
-      ? "No missions running"
-      : `${activeMissionCount} ${activeMissionCount === 1 ? "mission" : "missions"} running`;
-  const overview = [
-    {
-      label: "Active missions",
-      value: activeMissionCount,
-      detail: activeMissionDetail,
-    },
-    {
-      label: "Total missions",
-      value: missions.length,
-      detail: "Created in this workspace",
-    },
-    { label: "Completed missions", value: missions.filter((mission) => mission.status === "completed").length, detail: "Open a mission to review its outcome" },
-  ];
-
-  return (
-    <section className={styles.overview} aria-label="Workspace overview">
-      {overview.map((item) => (
-        <article className={styles.overviewItem} key={item.label}>
-          <p>{item.label}</p>
-            <strong>{isLoading || unavailable ? "—" : item.value}</strong>
-            <span>{unavailable ? "Unavailable" : isLoading ? "Loading..." : item.detail}</span>
-        </article>
-      ))}
-    </section>
-  );
-}
+const shortDate = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric" });
 
 export function MissionList() {
-  const { isLoading, missions, unavailable, refreshMissions } = useMissions();
-  const missionCountLabel = `${missions.length} ${
-    missions.length === 1 ? "mission" : "missions"
-  }`;
+  const { isLoading, missions, unavailable } = useMissions();
 
+  if (missions.length === 0) {
+    if (isLoading) return <p className={styles.loading} role="status">載入中…</p>;
+    if (unavailable) return null;
+    return (
+      <div className={styles.empty}>
+        <h2>還沒有研究任務</h2>
+        <p>輸入研究問題，取得證據、結論與實驗任務。</p>
+      </div>
+    );
+  }
   return (
-    <section
-      className={styles.missions}
-      id="missions"
-      aria-labelledby="recent-missions-title"
-    >
-      <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.sectionLabel}>Workspace</p>
-          <h2 id="recent-missions-title">Recent missions</h2>
-        </div>
-        <div><span>{isLoading ? "Loading..." : unavailable ? "Unavailable" : missionCountLabel}</span>{" "}
-          <button type="button" className={styles.refreshButton} disabled={isLoading} onClick={refreshMissions}>Refresh missions</button>
-        </div>
-      </div>
-      <div className={styles.missionSurface}>
-        {unavailable && missions.length === 0 ? <p className={styles.errorMessage}>Mission list unavailable. Refresh to try again.</p> : missions.length === 0 && !isLoading ? (
-          <EmptyMissions />
-        ) : (
-          <div className={styles.missionList}>
-            {missions.map((mission) => (
-              <article className={styles.missionItem} key={mission.id}>
-                <div>
-                  <h3><Link className={styles.missionLink} href={`/missions/${mission.id}`}>{mission.title}</Link></h3>
-                  <p>{mission.goal}</p>
-                </div>
-                <span className={styles.missionStatus}>{mission.status}</span>
-              </article>
-            ))}
+    <div className={styles.list}>
+      {missions.map((mission) => (
+        <article className={styles.item} key={mission.id}>
+          <div>
+            <h2><Link href={`/missions/${mission.id}`}>{mission.title}</Link></h2>
+            <p>{mission.goal}</p>
           </div>
-        )}
-      </div>
-    </section>
+          <span className="status" data-status={mission.status}>{label(missionStatusLabels, mission.status)}</span>
+          <time dateTime={mission.created_at}>{shortDate.format(new Date(mission.created_at))}</time>
+        </article>
+      ))}
+    </div>
   );
 }

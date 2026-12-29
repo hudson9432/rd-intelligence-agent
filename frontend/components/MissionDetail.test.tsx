@@ -2,7 +2,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { MissionDetail } from "./MissionDetail";
-import { workspace, completedWorkspace } from "@/tests/workspace-fixture";
+import { stubApi } from "@/tests/stub-api";
+import { workspace, completedWorkspace, taskBoard } from "@/tests/workspace-fixture";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -11,31 +12,33 @@ test("starts a mission asynchronously and refreshes its outcome", async () => {
     .mockResolvedValueOnce(Response.json(workspace))
     .mockResolvedValueOnce(Response.json({ status: "accepted" }, { status: 202 }))
     .mockResolvedValueOnce(Response.json(completedWorkspace));
-  vi.stubGlobal("fetch", fetchMock);
+  stubApi(fetchMock, { board: taskBoard });
   render(<MissionDetail missionId="mission-1" />);
-  await userEvent.click(await screen.findByRole("button", { name: "Start research" }));
+  await userEvent.click(await screen.findByRole("button", { name: "開始研究" }));
   expect(await screen.findByText("Test rationale")).toBeTruthy();
   expect(screen.getByText("Test success criterion")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Synthetic source" }).getAttribute("href")).toBe("https://example.com/test");
+  await userEvent.click(screen.getByRole("tab", { name: /證據/ }));
+  await userEvent.click(screen.getByText("Synthetic source", { selector: "summary *" }));
+  expect(screen.getByRole("link", { name: "開啟原文" }).getAttribute("href")).toBe("https://example.com/test");
   expect(fetchMock.mock.calls[1][0]).toContain("/missions/mission-1/run/async");
   expect(fetchMock.mock.calls[1][1].method).toBe("POST");
 });
 
 test("a failed run request requires a status refresh before another attempt", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(workspace))
+  stubApi(vi.fn().mockResolvedValueOnce(Response.json(workspace))
     .mockRejectedValueOnce(new Error("offline")));
   render(<MissionDetail missionId="mission-1" />);
-  await userEvent.click(await screen.findByRole("button", { name: "Start research" }));
+  await userEvent.click(await screen.findByRole("button", { name: "開始研究" }));
   expect(await screen.findByRole("alert")).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Start research" }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByRole("button", { name: "Refresh status" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "開始研究" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "重新整理狀態" })).toBeTruthy();
 });
 
 test("reports unavailable data and permits retry", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("offline"))
+  stubApi(vi.fn().mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce(Response.json(workspace)));
   render(<MissionDetail missionId="mission-1" />);
-  await userEvent.click(await screen.findByRole("button", { name: "Refresh status" }));
+  await userEvent.click(await screen.findByRole("button", { name: "重新整理狀態" }));
   expect(await screen.findByRole("heading", { name: "Test mission" })).toBeTruthy();
 });
 
@@ -45,7 +48,7 @@ test("polls while running and stops after completion", async () => {
     .mockResolvedValueOnce(Response.json({ ...workspace, mission: { ...workspace.mission, status: "running" } }))
     .mockResolvedValueOnce(Response.json({ ...workspace, mission: { ...workspace.mission, status: "running" } }))
     .mockResolvedValueOnce(Response.json(completedWorkspace));
-  vi.stubGlobal("fetch", fetchMock);
+  stubApi(fetchMock, { board: taskBoard });
   render(<MissionDetail missionId="mission-1" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
@@ -63,7 +66,7 @@ test("stops polling after a refresh failure", async () => {
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(Response.json({ ...workspace, mission: { ...workspace.mission, status: "running" } }))
     .mockRejectedValueOnce(new Error("offline"));
-  vi.stubGlobal("fetch", fetchMock);
+  stubApi(fetchMock, { board: taskBoard });
   render(<MissionDetail missionId="mission-1" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
@@ -74,7 +77,7 @@ test("stops polling after a refresh failure", async () => {
 
 test("cancels an in-flight request on unmount", async () => {
   const fetchMock = vi.fn().mockReturnValue(new Promise(() => {}));
-  vi.stubGlobal("fetch", fetchMock);
+  stubApi(fetchMock, { board: taskBoard });
   const view = render(<MissionDetail missionId="mission-1" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   const signal = fetchMock.mock.calls[0][1].signal;

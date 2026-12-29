@@ -1,0 +1,8 @@
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+.brand { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mode { position: relative; flex: none; font-size: 12px; }
+.mode summary { padding: 3px 10px; border-radius: 999px; background: #fbf1d5; color: #6b4e08; font-weight: 550; list-style: none; }
+.mode summary::-webkit-details-marker { display: none; }
+.mode div { position: absolute; z-index: 1; top: calc(100% + 8px); right: 0; width: min(300px, calc(100vw - 32px)); padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08); }
+.mode p + p { margin-top: 6px; }
+@media (max-width: 520px) { .bar { padding: 0 16px; } }

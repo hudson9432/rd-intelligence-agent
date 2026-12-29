@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiRequest, getWorkspace } from "@/lib/api";
 import type { MissionWorkspaceData } from "@/types/workspace";
 import { MissionResults } from "./MissionResults";
+import { TopBar } from "./TopBar";
 import styles from "./workspace.module.css";
 
 export function MissionDetail({ missionId }: { missionId: string }) {
@@ -26,7 +27,7 @@ export function MissionDetail({ missionId }: { missionId: string }) {
         setError(null);
         if (data.mission.status === "running") timer = setTimeout(load, 3000);
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load mission.");
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "無法載入研究任務。");
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -42,6 +43,9 @@ export function MissionDetail({ missionId }: { missionId: string }) {
     setRefresh((value) => value + 1);
   }
 
+  // Ticking a task adds an activity entry; fetch it without a loading state.
+  const reloadQuietly = useCallback(() => setRefresh((value) => value + 1), []);
+
   async function startResearch() {
     if (starting || loading || error || workspace?.mission.status === "running") return;
     setStarting(true);
@@ -56,35 +60,38 @@ export function MissionDetail({ missionId }: { missionId: string }) {
         refreshStatus();
       } else {
         // Never retry a side-effectful POST: it may have been accepted already.
-        setError(`${cause instanceof Error ? cause.message : "Unable to start research."} Refresh status to confirm whether the run started.`);
+        setError(`${cause instanceof Error ? cause.message : "無法開始研究。"}請按「重新整理狀態」確認研究是否已經開始。`);
       }
     } finally {
       if (!controller.signal.aborted) setStarting(false);
     }
   }
 
-  const running = workspace?.mission.status === "running";
+  const mission = workspace?.mission;
+  const running = mission?.status === "running";
   return (
-    <main className={styles.page}>
-      <Link href="/" className={styles.back}>Back to workspace</Link>
-      <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Research mission</p>
-          <h1>{workspace?.mission.title ?? "Mission workspace"}</h1>
-          {workspace && <p className={styles.goal}>{workspace.mission.goal}</p>}
-        </div>
-        <div className={styles.actions}>
-          {workspace && <button className={styles.primary} onClick={startResearch}
+    <>
+      <TopBar />
+      <main className={`shell ${styles.page}`}>
+        <Link href="/" className={styles.back}>← 研究任務</Link>
+        <header className={styles.header}>
+          <div>
+            <h1>{mission?.title ?? "研究任務"}</h1>
+            {mission && <p className={styles.goal}>{mission.goal}</p>}
+          </div>
+          {mission && <button className={mission.status === "created" ? "btn primary" : "btn"} onClick={startResearch}
             disabled={starting || loading || running || !!error}>
-            {starting ? "Starting research..." : running ? "Research running" : workspace.mission.status === "created" ? "Start research" : "Run again"}
+            {starting ? "啟動中…" : running ? "執行中…" : mission.status === "created" ? "開始研究" : "重新執行"}
           </button>}
-          <button className={styles.secondary} onClick={refreshStatus} disabled={loading || starting}>Refresh status</button>
-        </div>
-      </header>
-      {loading && <p role="status">Loading mission...</p>}
-      {error && <div className={styles.error} role="alert"><strong>Unable to refresh this mission</strong><p>{error}</p>
-        {workspace && <p>Displayed data is from the last successful refresh.</p>}</div>}
-      {workspace && <MissionResults workspace={workspace} />}
-    </main>
+        </header>
+        {!workspace && loading && <p className={styles.muted} role="status">載入中…</p>}
+        {error && <div className="alert" role="alert">
+          <p>{error}</p>
+          {workspace && <p>以下是上次成功取得的資料。</p>}
+          <button className="btn" onClick={refreshStatus} disabled={loading || starting}>重新整理狀態</button>
+        </div>}
+        {workspace && <MissionResults workspace={workspace} onTaskChanged={reloadQuietly} />}
+      </main>
+    </>
   );
 }

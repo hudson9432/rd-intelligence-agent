@@ -1,11 +1,12 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { MissionProvider, MissionControls, MissionOverview, MissionList } from "./MissionWorkspace";
+import { MissionProvider, MissionControls, MissionList } from "./MissionWorkspace";
+import { stubApi } from "@/tests/stub-api";
 import type { ResearchMission } from "@/types/mission";
 
 function Home() {
-  return <MissionProvider><MissionControls /><MissionOverview /><MissionList /></MissionProvider>;
+  return <MissionProvider><MissionControls /><MissionList /></MissionProvider>;
 }
 
 const createdMission: ResearchMission = {
@@ -15,12 +16,6 @@ const createdMission: ResearchMission = {
   status: "created",
   created_at: "2026-09-04T06:00:00Z",
   updated_at: "2026-09-04T06:00:00Z",
-};
-
-const runningMission: ResearchMission = {
-  ...createdMission,
-  id: "53e0928d-05ed-477c-98a0-9eab3ee2c7a7",
-  status: "running",
 };
 
 function jsonResponse(body: unknown, status = 200) {
@@ -41,23 +36,23 @@ describe("mission workspace", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse(createdMission, 201));
-    vi.stubGlobal("fetch", fetchMock);
+    stubApi(fetchMock);
     const user = userEvent.setup();
 
     render(<Home />);
-    await screen.findByText("No research missions yet");
+    await screen.findByText("還沒有研究任務");
 
-    await user.click(screen.getByRole("button", { name: /new research mission/i }));
-    await user.type(screen.getByLabelText("Mission title"), createdMission.title);
-    await user.type(screen.getByLabelText("Research goal"), createdMission.goal);
-    await user.click(screen.getByRole("button", { name: "Create Mission" }));
+    await user.click(screen.getByRole("button", { name: /建立研究任務/ }));
+    await user.type(screen.getByLabelText("任務名稱"), createdMission.title);
+    await user.type(screen.getByLabelText("研究目標"), createdMission.goal);
+    await user.click(screen.getByRole("button", { name: "建立任務" }));
 
     expect(await screen.findByRole("heading", { name: createdMission.title })).toBeTruthy();
-    expect(screen.getByText("1 mission")).toBeTruthy();
+    expect(screen.queryByText("還沒有研究任務")).toBeNull();
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "Create Mission" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "建立任務" })).toBeNull();
     });
-    expect(screen.queryByText(/mission could not be created/i)).toBeNull();
+    expect(screen.queryByText(/無法建立研究任務/)).toBeNull();
   });
 
   test("keeps the form open and reports an API creation failure", async () => {
@@ -65,48 +60,25 @@ describe("mission workspace", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse({ detail: "Internal error" }, 500));
-    vi.stubGlobal("fetch", fetchMock);
+    stubApi(fetchMock);
     const user = userEvent.setup();
 
     render(<Home />);
-    await screen.findByText("No research missions yet");
+    await screen.findByText("還沒有研究任務");
 
-    await user.click(screen.getByRole("button", { name: /new research mission/i }));
-    await user.type(screen.getByLabelText("Mission title"), createdMission.title);
-    await user.type(screen.getByLabelText("Research goal"), createdMission.goal);
-    await user.click(screen.getByRole("button", { name: "Create Mission" }));
+    await user.click(screen.getByRole("button", { name: /建立研究任務/ }));
+    await user.type(screen.getByLabelText("任務名稱"), createdMission.title);
+    await user.type(screen.getByLabelText("研究目標"), createdMission.goal);
+    await user.click(screen.getByRole("button", { name: "建立任務" }));
 
-    expect(await screen.findByText(/mission could not be created/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Create Mission" })).toBeTruthy();
-    expect((screen.getByLabelText("Mission title") as HTMLInputElement).value).toBe(
+    expect(await screen.findByText(/無法建立研究任務/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "建立任務" })).toBeTruthy();
+    expect((screen.getByLabelText("任務名稱") as HTMLInputElement).value).toBe(
       createdMission.title,
     );
-    expect((screen.getByLabelText("Research goal") as HTMLTextAreaElement).value).toBe(
+    expect((screen.getByLabelText("研究目標") as HTMLTextAreaElement).value).toBe(
       createdMission.goal,
     );
-  });
-
-  test("reports mission totals without inventing evidence counts", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([createdMission])));
-
-    render(<Home />);
-    await screen.findByRole("heading", { name: createdMission.title });
-
-    const evidenceCard = screen.getByText("Total missions").closest("article");
-    expect(evidenceCard).not.toBeNull();
-    expect(within(evidenceCard!).getByText("1")).toBeTruthy();
-    expect(screen.queryByText("Evidence collected")).toBeNull();
-  });
-
-  test("describes the number of running missions", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([runningMission])));
-
-    render(<Home />);
-    await screen.findByRole("heading", { name: runningMission.title });
-
-    const activeCard = screen.getByText("Active missions").closest("article");
-    expect(activeCard).not.toBeNull();
-    expect(within(activeCard!).getByText("1 mission running")).toBeTruthy();
   });
 
   test("keeps a newly created mission when the initial request finishes later", async () => {
@@ -118,20 +90,20 @@ describe("mission workspace", () => {
       .fn<typeof fetch>()
       .mockReturnValueOnce(initialRequest)
       .mockResolvedValueOnce(jsonResponse(createdMission, 201));
-    vi.stubGlobal("fetch", fetchMock);
+    stubApi(fetchMock);
     const user = userEvent.setup();
 
     render(<Home />);
-    await user.click(screen.getByRole("button", { name: /new research mission/i }));
-    await user.type(screen.getByLabelText("Mission title"), createdMission.title);
-    await user.type(screen.getByLabelText("Research goal"), createdMission.goal);
-    await user.click(screen.getByRole("button", { name: "Create Mission" }));
+    await user.click(screen.getByRole("button", { name: /建立研究任務/ }));
+    await user.type(screen.getByLabelText("任務名稱"), createdMission.title);
+    await user.type(screen.getByLabelText("研究目標"), createdMission.goal);
+    await user.click(screen.getByRole("button", { name: "建立任務" }));
     expect(await screen.findByRole("heading", { name: createdMission.title })).toBeTruthy();
 
     resolveInitialRequest?.(jsonResponse([]));
 
     await waitFor(() => {
-      expect(screen.queryByText("Loading...")).toBeNull();
+      expect(screen.queryByText("載入中…")).toBeNull();
       expect(screen.getByRole("heading", { name: createdMission.title })).toBeTruthy();
     });
   });
@@ -145,28 +117,27 @@ describe("mission workspace", () => {
       .fn<typeof fetch>()
       .mockReturnValueOnce(initialRequest)
       .mockResolvedValueOnce(jsonResponse(createdMission, 201));
-    vi.stubGlobal("fetch", fetchMock);
+    stubApi(fetchMock);
     const user = userEvent.setup();
 
     render(<Home />);
-    await user.click(screen.getByRole("button", { name: /new research mission/i }));
-    await user.type(screen.getByLabelText("Mission title"), createdMission.title);
-    await user.type(screen.getByLabelText("Research goal"), createdMission.goal);
-    await user.click(screen.getByRole("button", { name: "Create Mission" }));
+    await user.click(screen.getByRole("button", { name: /建立研究任務/ }));
+    await user.type(screen.getByLabelText("任務名稱"), createdMission.title);
+    await user.type(screen.getByLabelText("研究目標"), createdMission.goal);
+    await user.click(screen.getByRole("button", { name: "建立任務" }));
     expect(await screen.findByRole("heading", { name: createdMission.title })).toBeTruthy();
 
     rejectInitialRequest?.(new Error("Connection failed"));
 
     await waitFor(() => {
-      expect(screen.queryByText("Loading...")).toBeNull();
+      expect(screen.queryByText("載入中…")).toBeNull();
     });
-    expect(screen.queryByText(/backend is unavailable/i)).toBeNull();
+    expect(screen.queryByText(/無法連線到後端/)).toBeNull();
   });
 
   test("stops loading and reports when the API request times out", async () => {
     vi.useFakeTimers();
-    vi.stubGlobal(
-      "fetch",
+    stubApi(
       vi.fn<typeof fetch>().mockImplementation((_input, init) => {
         return new Promise<Response>((_, reject) => {
           init?.signal?.addEventListener(
@@ -184,7 +155,7 @@ describe("mission workspace", () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
 
-    expect(screen.queryByText("Loading...")).toBeNull();
-    expect(screen.getByText(/backend is unavailable/i)).toBeTruthy();
+    expect(screen.queryByText("載入中…")).toBeNull();
+    expect(screen.getByText(/無法連線到後端/)).toBeTruthy();
   });
 });
